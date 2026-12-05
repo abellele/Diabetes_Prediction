@@ -80,6 +80,9 @@ TRANSLATIONS = {
         
         # Dashboard / Home
         'hero_title': 'Good Day!',
+        'hero_morning': 'Good Morning!',
+        'hero_afternoon': 'Good Afternoon!',
+        'hero_evening': 'Good Evening!',
         'hero_subtitle': 'Welcome to your early diabetes risk prediction dashboard.',
         'what_is_title': 'What is SugarSense?',
         'what_is_desc': (
@@ -307,6 +310,10 @@ TRANSLATIONS = {
         
         # Dashboard / Home
         'hero_title': 'Selamat Datang!',
+        'hero_morning': 'Selamat Pagi!',
+        'hero_afternoon': 'Selamat Siang!',
+        'hero_sore': 'Selamat Sore!',
+        'hero_evening': 'Selamat Malam!',
         'hero_subtitle': 'Cek risiko diabetes Anda sejak dini, dengan cara yang mudah dan cepat.',
         'what_is_title': 'Apa Itu SugarSense?',
         'what_is_desc': (

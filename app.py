@@ -4,6 +4,8 @@ import pandas as pd
 import joblib
 import os
 import json
+from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from sklearn.preprocessing import StandardScaler
 import plotly.graph_objects as go
 from translations import t
@@ -43,8 +45,20 @@ st.markdown("""
     }
     
     p, span, div {
-        color: #718096;
+        color: #111111;
         font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    h1 *, h2 *, h3 *, h4 *, h5 *, h6 * {
+        color: inherit;
+    }
+
+    .section-title {
+        color: #2E66F6 !important;
+        font-size: 24px;
+        font-weight: 800;
+        line-height: 1.3;
+        margin: 1.5rem 0 0.4rem 0;
     }
 
     /* Hero section Banner */
@@ -117,13 +131,20 @@ st.markdown("""
     
     .info-text {
         font-size: 15px;
-        color: #718096;
+        color: #111111;
+        line-height: 1.6;
+    }
+
+    .chart-text {
+        font-size: 15px;
+        color: #111111;
         line-height: 1.6;
     }
     
     /* Highlighted blue boxes inside cards */
     .highlight-box {
         background: #F4F7FE;
+        color: #111111;
         padding: 1.5rem;
         border-radius: 15px;
         margin-top: 1rem;
@@ -132,19 +153,83 @@ st.markdown("""
     /* Disclaimer */
     .disclaimer {
         background: #FFF1F0;
-        color: #E53E3E;
-        padding: 1.5rem;
-        border-radius: 15px;
+        color: #111111;
+        padding: 2rem;
+        border-radius: 20px;
         text-align: left;
-        margin: 2rem 0;
+        margin: 1rem 0;
         font-size: 14px;
         border: 1px solid #FED7D7;
         box-shadow: 0px 10px 30px rgba(0, 0, 0, 0.04);
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
     }
-    .disclaimer h3 {
+    .disclaimer:hover {
+        transform: translateY(-4px);
+        box-shadow: 0px 15px 35px rgba(0, 0, 0, 0.08);
+    }
+    .disclaimer h2, .disclaimer h3 {
         color: #DD6B20 !important; /* Orange */
-        font-size: 18px;
-        margin-bottom: 5px;
+        font-size: 19px;
+        font-weight: 700;
+        line-height: 1.3;
+        padding: 0;
+        margin-top: 0;
+        margin-bottom: 1rem;
+    }
+    .disclaimer .info-text, .disclaimer p {
+        font-size: 14px;
+        line-height: 1.6;
+        color: #111111;
+    }
+
+    /* Balanced 2x2 Home Card Grid */
+    .home-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        column-gap: 1.5rem;
+        row-gap: 2rem;
+        margin: 0.5rem 0 1.25rem 0;
+        align-items: stretch;
+    }
+    .home-cards-grid .info-card,
+    .home-cards-grid .disclaimer {
+        margin: 0;
+        height: 100%;
+        padding: 2rem 2rem 2.25rem 2rem;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+    }
+    .home-card-title {
+        font-size: 24px;
+        font-weight: 700;
+        color: #2E66F6 !important;
+        line-height: 1.3;
+        margin: 0 0 0.75rem 0;
+        padding: 0;
+    }
+    .home-disclaimer-title {
+        font-size: 19px;
+        font-weight: 700;
+        color: #DD6B20 !important;
+        line-height: 1.3;
+        margin: 0 0 0.75rem 0;
+        padding: 0;
+    }
+    .home-card-text {
+        font-size: 15px;
+        color: #111111 !important;
+        line-height: 1.7;
+        margin: 0;
+        padding: 0;
+    }
+    .home-disclaimer-text {
+        font-size: 14px;
+        color: #111111 !important;
+        line-height: 1.7;
+        margin: 0;
+        padding: 0;
     }
     
     /* Input form styling */
@@ -177,12 +262,21 @@ st.markdown("""
     
     /* Result styling */
     .result-positive, .result-negative {
-        background: #FFFFFF;
         padding: 2.5rem;
         border-radius: 20px;
         text-align: center;
-        margin: 2rem 0;
+        margin: 0.5rem 0 2rem 0;
         box-shadow: 0px 10px 30px rgba(0, 0, 0, 0.04);
+    }
+
+    .result-negative {
+        background: #ECFDF5 !important;
+        border: 2px solid #10B981 !important;
+    }
+
+    .result-positive {
+        background: #FEF2F2 !important;
+        border: 2px solid #EF4444 !important;
     }
     
     .result-title {
@@ -190,10 +284,18 @@ st.markdown("""
         font-weight: 800;
         margin-bottom: 0.5rem;
     }
+
+    .result-negative .result-title {
+        color: #059669 !important;
+    }
+
+    .result-positive .result-title {
+        color: #DC2626 !important;
+    }
     
     .result-subtitle {
         font-size: 16px;
-        color: #718096;
+        color: #111111;
     }
     
     /* Button styling */
@@ -262,7 +364,8 @@ st.markdown("""
     /* Media Queries */
     @media (max-width: 768px) {
         .hero-title { font-size: 32px; }
-        .info-card, .input-container { padding: 1.5rem; }
+        .info-card, .input-container, .disclaimer { padding: 1.5rem; }
+        .home-cards-grid { grid-template-columns: 1fr; }
         .result-title { font-size: 28px; }
     }
 </style>
@@ -382,61 +485,75 @@ if 'page' not in st.session_state:
 if 'lang' not in st.session_state:
     st.session_state.lang = "en"
 
+def get_user_hour():
+    """Return the current hour (0-23) in each user's local browser timezone."""
+    try:
+        tz_name = getattr(st.context, "timezone", None)
+        if tz_name:
+            return datetime.now(ZoneInfo(tz_name)).hour
+    except Exception:
+        pass
+    try:
+        tz_offset = getattr(st.context, "timezone_offset", None)
+        if tz_offset is not None:
+            user_tz = timezone(timedelta(minutes=-tz_offset))
+            return datetime.now(user_tz).hour
+    except Exception:
+        pass
+    return datetime.now().hour
+
+def get_user_greeting(lang):
+    hour = get_user_hour()
+    if lang == "id":
+        if 4 <= hour < 11:
+            return t('hero_morning', lang)
+        elif 11 <= hour < 15:
+            return t('hero_afternoon', lang)
+        elif 15 <= hour < 18:
+            return t('hero_sore', lang)
+        else:
+            return t('hero_evening', lang)
+    else:
+        if 5 <= hour < 12:
+            return t('hero_morning', lang)
+        elif 12 <= hour < 18:
+            return t('hero_afternoon', lang)
+        else:
+            return t('hero_evening', lang)
+
 # Home/About Page
 def home_page():
     render_sidebar()
     lang = st.session_state.lang
+    greeting = get_user_greeting(lang)
     
     st.markdown(f"""
-    <div class="hero-section">
-        <h1 class="hero-title"><span style="color: #FFD700;">{t('hero_title', lang)}</span></h1>
-        <p class="hero-subtitle">{t('hero_subtitle', lang)}</p>
-    </div>
-    """, unsafe_allow_html=True)
+<div class="hero-section">
+<h1 class="hero-title"><span style="color: #FFD700;">{greeting}</span></h1>
+<p class="hero-subtitle">{t('hero_subtitle', lang)}</p>
+</div>
+""", unsafe_allow_html=True)
     
-    col1, col2 = st.columns([1, 1])
-    
-    with col1:
-        st.markdown(f"""
-        <div class="info-card">
-            <h2 class="info-title"><span style="color: #2E66F6;">{t('what_is_title', lang)}</span></h2>
-            <p class="info-text">
-                {t('what_is_desc', lang)}
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
-    
-    with col2:
-        st.markdown(f"""
-        <div class="info-card">
-            <h2 class="info-title"><span style="color: #2E66F6;">{t('what_do_title', lang)}</span></h2>
-            <p class="info-text">
-                {t('what_do_desc', lang)}
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
-    
-    col1, col2 = st.columns([1, 1])
-    
-    with col1:
-        st.markdown(f"""
-        <div class="info-card">
-            <h2 class="info-title"><span style="color: #2E66F6;">{t('why_title', lang)}</span></h2>
-            <p class="info-text">
-                {t('why_desc', lang)}
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
-    
-    with col2:
-        st.markdown(f"""
-        <div class="disclaimer">
-            <h3><span style="color: #DD6B20;">{t('disclaimer_title', lang)}</span></h3>
-            <p style="color: #718096; margin-top: 10px;">
-                {t('disclaimer_desc', lang)}
-            </p>
-        </div>
-        """, unsafe_allow_html=True)
+    st.markdown(f"""
+<div class="home-cards-grid">
+<div class="info-card">
+<div class="home-card-title">{t('what_is_title', lang)}</div>
+<div class="home-card-text">{t('what_is_desc', lang)}</div>
+</div>
+<div class="info-card">
+<div class="home-card-title">{t('what_do_title', lang)}</div>
+<div class="home-card-text">{t('what_do_desc', lang)}</div>
+</div>
+<div class="info-card">
+<div class="home-card-title">{t('why_title', lang)}</div>
+<div class="home-card-text">{t('why_desc', lang)}</div>
+</div>
+<div class="disclaimer">
+<div class="home-disclaimer-title">{t('disclaimer_title', lang)}</div>
+<div class="home-disclaimer-text">{t('disclaimer_desc', lang)}</div>
+</div>
+</div>
+""", unsafe_allow_html=True)
     
     st.markdown("<br>", unsafe_allow_html=True)
     col1, col2, col3 = st.columns([1, 2, 1])
@@ -453,7 +570,7 @@ def input_page():
     st.markdown(f"""
     <div class="input-container" style="max-width: 800px; margin: 2rem auto;">
         <h1 class="input-title"><span style="color: #2E66F6;">{t('form_title', lang)}</span></h1>
-        <p style="color: #718096; margin-bottom: 2rem;">{t('form_subtitle', lang)}</p>
+        <p style="color: #111111; margin-bottom: 2rem;">{t('form_subtitle', lang)}</p>
     """, unsafe_allow_html=True)
     
     with st.form("prediction_form", border=False):
@@ -523,7 +640,7 @@ def input_page():
 
 def render_interactive_insights(input_data):
     lang = st.session_state.lang
-    st.markdown(f"<div class='info-card'><h3 style='background: linear-gradient(90deg, #3B82F6, #8B5CF6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 1rem; font-weight: 800; display: inline-block;'>{t('insights_title', lang)}</h3>", unsafe_allow_html=True)
+    st.markdown(f"<div class='info-card'><div class='section-title' style='margin-top: 0; margin-bottom: 1rem;'>{t('insights_title', lang)}</div>", unsafe_allow_html=True)
     
     tab_deep_dive, tab_simulator, tab_gauges = st.tabs([t('tab_deep_dive', lang), t('tab_simulator', lang), t('tab_gauges', lang)])
     
@@ -546,7 +663,7 @@ def render_interactive_insights(input_data):
             <div style="background-color: {bmi_bg}; padding: 1.5rem; border-radius: 15px; border-left: 5px solid {bmi_color}; height: 100%; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 1rem;">
                 <h4 style="color: {bmi_color}; margin-top: 0; font-size: 18px;">{t('card_bmi_title', lang)}</h4>
                 <p style="font-size: 24px; font-weight: 800; color: #1E293B; margin: 10px 0;">{bmi} <span style="font-size: 16px; font-weight: 600; color: {bmi_color};">({bmi_stat})</span></p>
-                <p style="color: #475569; font-size: 14px; margin-bottom: 0;"><strong style="font-size: 16px; font-weight: 600;">{t('action_plan', lang)}</strong> {bmi_text}</p>
+                <p style="color: #111111; font-size: 14px; margin-bottom: 0;"><strong style="font-size: 16px; font-weight: 600;">{t('action_plan', lang)}</strong> {bmi_text}</p>
             </div>
             """, unsafe_allow_html=True)
             
@@ -563,7 +680,7 @@ def render_interactive_insights(input_data):
             <div style="background-color: {gl_bg}; padding: 1.5rem; border-radius: 15px; border-left: 5px solid {gl_color}; height: 100%; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 1rem;">
                 <h4 style="color: {gl_color}; margin-top: 0; font-size: 18px;">{t('card_glucose_title', lang)}</h4>
                 <p style="font-size: 24px; font-weight: 800; color: #1E293B; margin: 10px 0;">{glucose} <span style="font-size: 16px; font-weight: 600; color: {gl_color};">({gl_stat})</span></p>
-                <p style="color: #475569; font-size: 14px; margin-bottom: 0;"><strong style="font-size: 16px; font-weight: 600;">{t('action_plan', lang)}</strong> {gl_text}</p>
+                <p style="color: #111111; font-size: 14px; margin-bottom: 0;"><strong style="font-size: 16px; font-weight: 600;">{t('action_plan', lang)}</strong> {gl_text}</p>
             </div>
             """, unsafe_allow_html=True)
             
@@ -582,7 +699,7 @@ def render_interactive_insights(input_data):
             <div style="background-color: {bp_bg}; padding: 1.5rem; border-radius: 15px; border-left: 5px solid {bp_color}; height: 100%; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 1rem;">
                 <h4 style="color: {bp_color}; margin-top: 0; font-size: 18px;">{t('card_bp_title', lang)}</h4>
                 <p style="font-size: 24px; font-weight: 800; color: #1E293B; margin: 10px 0;">{systolic}/{diastolic} <span style="font-size: 16px; font-weight: 600; color: {bp_color};">({bp_stat})</span></p>
-                <p style="color: #475569; font-size: 14px; margin-bottom: 0;"><strong style="font-size: 16px; font-weight: 600;">{t('action_plan', lang)}</strong> {bp_text}</p>
+                <p style="color: #111111; font-size: 14px; margin-bottom: 0;"><strong style="font-size: 16px; font-weight: 600;">{t('action_plan', lang)}</strong> {bp_text}</p>
             </div>
             """, unsafe_allow_html=True)
             
@@ -599,7 +716,7 @@ def render_interactive_insights(input_data):
             <div style="background-color: {hr_bg}; padding: 1.5rem; border-radius: 15px; border-left: 5px solid {hr_color}; height: 100%; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 1rem;">
                 <h4 style="color: {hr_color}; margin-top: 0; font-size: 18px;">{t('card_hr_title', lang)}</h4>
                 <p style="font-size: 24px; font-weight: 800; color: #1E293B; margin: 10px 0;">{pulse} <span style="font-size: 16px; font-weight: 600; color: {hr_color};">({hr_stat})</span></p>
-                <p style="color: #475569; font-size: 14px; margin-bottom: 0;"><strong style="font-size: 16px; font-weight: 600;">{t('action_plan', lang)}</strong> {hr_text}</p>
+                <p style="color: #111111; font-size: 14px; margin-bottom: 0;"><strong style="font-size: 16px; font-weight: 600;">{t('action_plan', lang)}</strong> {hr_text}</p>
             </div>
             """, unsafe_allow_html=True)
             
@@ -633,7 +750,7 @@ def render_interactive_insights(input_data):
             st.plotly_chart(create_gauge(input_data.get('pulse_rate', 0), f"{t('label_pulse', lang)}", 40, 160, pulse_steps), width="stretch")
 
     with tab_simulator:
-        st.markdown(f"<p style='color: #718096; margin-bottom: 1rem; margin-top: 1rem;'>{t('sim_desc', lang)}</p>", unsafe_allow_html=True)
+        st.markdown(f"<p style='color: #111111; margin-bottom: 1rem; margin-top: 1rem;'>{t('sim_desc', lang)}</p>", unsafe_allow_html=True)
         
         sim_col1, sim_col2 = st.columns(2)
         with sim_col1:
@@ -661,7 +778,7 @@ def render_interactive_insights(input_data):
             <div style="background: {'#FFF1F0' if is_above_thresh else '#F0FFF4'}; padding: 1.5rem; border-radius: 15px; text-align: center; margin-top: 1rem; border: 1px solid {'#FED7D7' if is_above_thresh else '#C6F6D5'};">
                 <h4 style="color: {'#E53E3E' if is_above_thresh else '#38A169'}; margin-bottom: 0.5rem;">{t('sim_title', lang)}</h4>
                 <h2 style="color: {'#E53E3E' if is_above_thresh else '#38A169'}; font-size: 32px; font-weight: 800; margin: 0;">{sim_prob:.1f}%</h2>
-                <p style="color: #718096; margin-top: 0.5rem;">{sim_msg}</p>
+                <p style="color: #111111; margin-top: 0.5rem;">{sim_msg}</p>
             </div>
             """, unsafe_allow_html=True)
         else:
@@ -691,15 +808,13 @@ def render_result_explanation(probability, is_positive):
             f'border-left: 5px solid {color}; height: 100%; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 1rem;">'
             f'<h4 style="color: {color}; margin-top: 0; font-size: 18px;">{title}</h4>'
             f'<p style="font-size: 32px; font-weight: 800; color: #1E293B; margin: 10px 0;">{value}</p>'
-            f'<p style="color: #475569; font-size: 16px; margin-bottom: 0;">{desc}</p>'
+            f'<p style="color: #111111; font-size: 16px; margin-bottom: 0;">{desc}</p>'
             f'</div>'
         )
 
     st.markdown(
-        f"<h3 style='background: linear-gradient(90deg, #3B82F6, #8B5CF6); -webkit-background-clip: text; "
-        f"-webkit-text-fill-color: transparent; margin: 1.5rem 0 0.25rem 0; font-weight: 800; display: inline-block;'>"
-        f"{t('explain_title', lang)}</h3>"
-        f"<p style='color: #718096; margin-bottom: 1rem;'>{t('explain_intro', lang)}</p>",
+        f"<div class='section-title'>{t('explain_title', lang)}</div>"
+        f"<p style='color: #111111; margin-bottom: 1rem;'>{t('explain_intro', lang)}</p>",
         unsafe_allow_html=True
     )
 
@@ -724,9 +839,9 @@ def render_result_explanation(probability, is_positive):
     st.markdown(
         f'<div style="background-color: #F8FAFC; padding: 1.5rem; border-radius: 15px; border-left: 5px solid #64748B; '
         f'box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 1rem;">'
-        f'<h4 style="color: #334155; margin-top: 0; font-size: 18px;">{t("explain_note_title", lang)}</h4>'
-        f'<p style="color: #475569; font-size: 16px;">{t("explain_note_desc", lang, share=share_pct)}</p>'
-        f'<ul style="color: #475569; font-size: 16px; margin-bottom: 0; padding-left: 1.2rem;">'
+        f'<h4 style="color: #111111; margin-top: 0; font-size: 18px;">{t("explain_note_title", lang)}</h4>'
+        f'<p style="color: #111111; font-size: 16px;">{t("explain_note_desc", lang, share=share_pct)}</p>'
+        f'<ul style="color: #111111; font-size: 16px; margin-bottom: 0; padding-left: 1.2rem;">'
         f'<li style="margin-bottom: 6px;">{t("explain_recall", lang, recall=recall_pct)}</li>'
         f'<li>{t("explain_precision", lang, precision=precision_pct)}</li>'
         f'</ul></div>',
@@ -740,17 +855,11 @@ def result_negative_page():
     lang = st.session_state.lang
     
     st.markdown(f"""
-    <div style="text-align: left; margin: 1rem 0;">
-        <h2 style="background: linear-gradient(90deg, #2E66F6, #8B5CF6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-size: 32px; font-weight: 800; display: inline-block;">{t('report_heading', lang)}</h2>
-    </div>
-    """, unsafe_allow_html=True)
-    
-    st.markdown(f"""
-    <div class="result-negative">
-        <h1 class="result-title" style="background: linear-gradient(90deg, #05CD99, #10B981); -webkit-background-clip: text; -webkit-text-fill-color: transparent; display: inline-block;">{t('neg_title', lang)}</h1>
-        <p class="result-subtitle">{t('neg_subtitle', lang)}</p>
-    </div>
-    """, unsafe_allow_html=True)
+<div class="result-negative">
+<div class="result-title">{t('neg_title', lang)}</div>
+<p class="result-subtitle">{t('neg_subtitle', lang)}</p>
+</div>
+""", unsafe_allow_html=True)
     
     col1, col2 = st.columns([1, 1])
     with col1:
@@ -778,7 +887,7 @@ def result_negative_page():
     with col2:
         st.markdown(f"""
         <div class="chart-container" style="height: 100%;">
-            <h3 class="chart-title" style="background: linear-gradient(90deg, #F59E0B, #EC4899); -webkit-background-clip: text; -webkit-text-fill-color: transparent; display: inline-block;">{t('analysis_title', lang)}</h3>
+            <h3 class="chart-title" style="background: linear-gradient(90deg, #F59E0B, #EC4899); -webkit-background-clip: text; -webkit-text-fill-color: transparent; display: inline-block; margin-top: 0;">{t('analysis_title', lang)}</h3>
             <p class="chart-text">{t('neg_analysis_desc', lang)}</p>
             <div class="highlight-box">{t('neg_highlight', lang)}</div>
         </div>
@@ -803,17 +912,11 @@ def result_positive_page():
     lang = st.session_state.lang
     
     st.markdown(f"""
-    <div style="text-align: left; margin: 1rem 0;">
-        <h2 style="background: linear-gradient(90deg, #2E66F6, #8B5CF6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-size: 32px; font-weight: 800; display: inline-block;">{t('report_heading', lang)}</h2>
-    </div>
-    """, unsafe_allow_html=True)
-    
-    st.markdown(f"""
-    <div class="result-positive" style="border: 1px solid #FED7D7;">
-        <h1 class="result-title" style="background: linear-gradient(90deg, #E53E3E, #F43F5E); -webkit-background-clip: text; -webkit-text-fill-color: transparent; display: inline-block;">{t('pos_title', lang)}</h1>
-        <p class="result-subtitle">{t('pos_subtitle', lang)}</p>
-    </div>
-    """, unsafe_allow_html=True)
+<div class="result-positive">
+<div class="result-title">{t('pos_title', lang)}</div>
+<p class="result-subtitle">{t('pos_subtitle', lang)}</p>
+</div>
+""", unsafe_allow_html=True)
     
     col1, col2 = st.columns([1, 1])
     with col1:
@@ -841,7 +944,7 @@ def result_positive_page():
     with col2:
         st.markdown(f"""
         <div class="chart-container" style="height: 100%;">
-            <h3 class="chart-title" style="background: linear-gradient(90deg, #F59E0B, #EC4899); -webkit-background-clip: text; -webkit-text-fill-color: transparent; display: inline-block;">{t('analysis_title', lang)}</h3>
+            <h3 class="chart-title" style="background: linear-gradient(90deg, #F59E0B, #EC4899); -webkit-background-clip: text; -webkit-text-fill-color: transparent; display: inline-block; margin-top: 0;">{t('analysis_title', lang)}</h3>
             <p class="chart-text">{t('pos_analysis_desc', lang, prob=probability * 100)}</p>
             <div class="highlight-box" style="background: #FFF1F0; color: #C53030; border: 1px solid #FED7D7;">
                 {t('pos_highlight', lang)}
